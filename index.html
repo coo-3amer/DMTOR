@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0f1117">
+<title>MZ-DManager Remote</title>
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#0f1117;--card:#171a24;--card2:#1e2230;--line:#2a2f40;--ink:#eceef3;--muted:#949bad;--faint:#5d6478;--acc:#d4af37;--acc2:#2dd4bf;--ok:#34d399;--warn:#f5b544;--bad:#f87171}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans Arabic",sans-serif}
+body{padding:0 0 40px;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;border-radius:12px;min-height:44px;padding:0 16px;background:var(--card2)}
+button:disabled{opacity:.45;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.wrap{max-width:760px;margin:0 auto;padding:0 14px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:linear-gradient(180deg,#1a1d29,#0f1117);padding:18px 0 14px;position:sticky;top:0;z-index:5;border-bottom:1px solid var(--line)}
+.top{display:flex;align-items:center;gap:12px}
+.logo{width:40px;height:40px;border-radius:11px;flex:none}
+.brand{font-weight:700;font-size:19px}
+.brand small{display:block;font-weight:400;font-size:13px;color:var(--muted)}
+.speed{margin-inline-start:auto;text-align:end}
+.speed b{display:block;font-size:22px;color:var(--acc);font-variant-numeric:tabular-nums}
+.speed span{font-size:12px;color:var(--muted)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--faint);margin-inline-end:6px;vertical-align:middle}
+.dot.on{background:var(--ok);box-shadow:0 0 0 4px #34d39922}.dot.off{background:var(--bad)}
+</style>
+<header>
+  <div class="wrap top">
+    <img class="logo" src="icon.png" alt="">
+    <div class="brand">MZ-DManager<small id="state"><span class="dot"></span><span id="stateText">Connecting…</span></small></div>
+    <div class="speed"><b id="spd">—</b><span id="spdLbl">download speed</span></div>
+  </div>
+</header>
+
+<style>
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+.bar button{flex:1 1 auto}
+.pri{background:var(--acc);color:#1b1503;font-weight:700}
+.sw{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 14px;min-height:44px;flex:1 1 200px;cursor:pointer;user-select:none}
+.sw i{margin-inline-start:auto;width:42px;height:24px;border-radius:12px;background:var(--line);position:relative;flex:none;transition:background .2s}
+.sw i::after{content:"";position:absolute;top:3px;inset-inline-start:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:inset-inline-start .2s}
+.sw.on i{background:var(--acc2)}.sw.on i::after{inset-inline-start:21px}
+.add{display:flex;gap:8px;flex-wrap:wrap;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px}
+.add input{flex:1 1 260px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px}
+.add select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 8px}
+.msg{font-size:13px;color:var(--muted);margin:6px 2px 0;min-height:18px}
+</style>
+<main class="wrap" id="app">
+  <div class="bar">
+    <button id="resumeAll">▶ <span data-t="Resume all">Resume all</span></button>
+    <button id="stopAll">■ <span data-t="Stop all">Stop all</span></button>
+  </div>
+  <div class="bar">
+    <div class="sw" id="capSw" role="switch" tabindex="0"><span data-t="Catch browser downloads">Catch browser downloads</span><i></i></div>
+    <div class="sw" id="limSw" role="switch" tabindex="0"><span data-t="Speed limit">Speed limit</span><i></i></div>
+  </div>
+  <form class="add" id="addForm">
+    <input id="url" type="url" inputmode="url" autocomplete="off" placeholder="Paste a link (file, YouTube, magnet…)">
+    <select id="q" aria-label="Video quality">
+      <option value="best">Best</option><option value="1080">1080p</option><option value="720">720p</option>
+      <option value="480">480p</option><option value="audio">Sound</option>
+    </select>
+    <button class="pri" type="submit" data-t="Download on PC">Download on PC</button>
+  </form>
+  <p class="msg" id="msg"></p>
+
+<style>
+.tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding-bottom:2px}
+.tabs button{min-height:36px;border-radius:18px;padding:0 14px;background:transparent;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.tabs button.on{background:var(--card2);color:var(--ink);border-color:#4a4f66}
+.list{display:grid;gap:10px}
+.it{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.row{display:flex;align-items:center;gap:10px}
+.nm{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.kind{font-size:11px;border-radius:6px;padding:2px 7px;background:var(--card2);color:var(--muted);flex:none}
+.pb{height:7px;border-radius:4px;background:var(--line);margin:10px 0 6px;overflow:hidden}
+.pb i{display:block;height:100%;border-radius:4px;background:var(--acc);transition:width .6s}
+.it.done .pb i{background:var(--ok)}.it.error .pb i{background:var(--bad)}.it.paused .pb i,.it.queued .pb i{background:var(--faint)}
+.meta{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.it.error .meta{color:var(--bad)}.it.done .meta{color:var(--ok)}
+.acts{display:flex;gap:8px;margin-top:10px}
+.acts button{min-height:40px;padding:0 14px;font-size:14px}
+.acts .del{margin-inline-start:auto;color:var(--bad);background:transparent;border:1px solid #f8717144}
+.confirm{margin-top:10px;background:var(--bg);border-radius:12px;padding:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.confirm label{display:flex;gap:8px;align-items:center;font-size:14px;flex:1 1 100%}
+.confirm input{width:20px;height:20px}
+.empty{text-align:center;color:var(--muted);padding:40px 10px}
+.setup{max-width:520px;margin:60px auto;text-align:center;color:var(--muted);padding:0 20px}
+.setup h1{color:var(--ink);font-size:24px}
+</style>
+  <div class="tabs" id="tabs"></div>
+  <div class="list" id="list"><div class="empty" data-t="Waiting for your PC…">Waiting for your PC…</div></div>
+</main>
+
+<div class="setup" id="setup" hidden>
+  <img src="icon.png" width="72" height="72" alt="">
+  <h1>MZ-DManager Remote</h1>
+  <p>Open this page from the link in MZ-DManager on your PC: <b>More → Remote access (phone)</b>. Scan its QR code with your phone's camera.</p>
+  <p dir="rtl">افتح الصفحة من الرابط الموجود في MZ-DManager على الكمبيوتر: <b>More ← Remote access</b>، وامسح الكود بكاميرا الموبايل.</p>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+{
+const BROKERS = ["wss://broker.hivemq.com:8884/mqtt", "wss://broker.emqx.io:8084/mqtt"];
+const AR = {
+  "Resume all":"استئناف الكل","Stop all":"إيقاف الكل","Catch browser downloads":"التقاط تحميلات المتصفح",
+  "Speed limit":"حد السرعة","Download on PC":"حمّل على الكمبيوتر","Waiting for your PC…":"في انتظار الكمبيوتر…",
+  "Paste a link (file, YouTube, magnet…)":"الصق رابط (ملف، يوتيوب، ماجنت…)","download speed":"سرعة التحميل",
+  "All":"الكل","Downloading":"جاري التحميل","Completed":"مكتملة","Stopped":"متوقفة","Failed":"فشلت",
+  "Resume":"استئناف","Stop":"إيقاف","Delete":"حذف","Delete it?":"حذفه؟","Also delete the file from the PC":"حذف الملف من الكمبيوتر أيضاً",
+  "Yes, delete":"نعم، احذف","Cancel":"إلغاء","Online":"متصل","Connecting…":"جاري الاتصال…",
+  "MZ-DManager is closed on the PC":"MZ-DManager مقفول على الكمبيوتر","PC offline — last seen":"الكمبيوتر غير متصل — آخر ظهور",
+  "Sent to your PC":"اتبعت للكمبيوتر","Paste a link first":"الصق رابط الأول","Nothing here":"لا يوجد شيء هنا",
+  "Waiting":"في الانتظار","left":"متبقي","of":"من","peers":"","Best":"أفضل جودة","Sound":"صوت فقط",
+  "No downloads yet":"لا توجد تحميلات بعد","Couldn't reach the relays — check your internet":"تعذر الاتصال — تأكد من الإنترنت",
+  "ago":"مضت"
+};
+let lang = "en";
+const T = s => (lang === "ar" && AR[s]) || s;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+// ---- pairing from the link (#id.key) — the part after # never leaves this browser
+let pair = null;
+function readPair() {
+  const h = location.hash.slice(1);
+  const m = h.match(/^([0-9a-f]{16,64})\.([A-Za-z0-9_-]{40,})$/);
+  if (m) { try { localStorage.setItem("mzdm-pair", h); } catch (e) {} return { id: m[1], key: m[2] }; }
+  try {
+    const s = localStorage.getItem("mzdm-pair");
+    const k = s && s.match(/^([0-9a-f]{16,64})\.([A-Za-z0-9_-]{40,})$/);
+    if (k) { history.replaceState(null, "", "#" + s); return { id: k[1], key: k[2] }; }
+  } catch (e) {}
+  return null;
+}
+
+// ---- crypto (same as remote.py): HMAC-SHA256 counter-mode stream + HMAC tag
+const enc = new TextEncoder(), dec = new TextDecoder();
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const b64 = u => { let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
+async function hkey(raw) { return crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]); }
+async function hm(k, data) { return new Uint8Array(await crypto.subtle.sign("HMAC", k, data)); }
+let KENC, KMAC;
+async function initKeys(keyB64) {
+  const master = await hkey(unb64u(keyB64));
+  KENC = await hkey(await hm(master, enc.encode("enc")));
+  KMAC = await hkey(await hm(master, enc.encode("mac")));
+}
+async function stream(nonce, n) {
+  const out = new Uint8Array(Math.ceil(n / 32) * 32), blk = new Uint8Array(20);
+  blk.set(nonce);
+  const jobs = [];
+  for (let c = 0; c * 32 < n; c++) {
+    const b = blk.slice(); new DataView(b.buffer).setUint32(16, c);
+    jobs.push(hm(KENC, b).then(h => out.set(h, c * 32)));
+  }
+  await Promise.all(jobs);
+  return out.subarray(0, n);
+}
+async function seal(obj) {
+  const pt = enc.encode(JSON.stringify(obj)), nonce = crypto.getRandomValues(new Uint8Array(16));
+  const ks = await stream(nonce, pt.length), ct = pt.map((b, i) => b ^ ks[i]);
+  const both = new Uint8Array(16 + ct.length); both.set(nonce); both.set(ct, 16);
+  const tag = (await hm(KMAC, both)).subarray(0, 16);
+  const all = new Uint8Array(both.length + 16); all.set(both); all.set(tag, both.length);
+  return b64(all);
+}
+async function unseal(text) {
+  const raw = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+  if (raw.length < 33) throw 0;
+  const body = raw.subarray(0, raw.length - 16), tag = raw.subarray(raw.length - 16);
+  const want = (await hm(KMAC, body)).subarray(0, 16);
+  if (want.some((b, i) => b !== tag[i])) throw 0;
+  const nonce = body.subarray(0, 16), ct = body.subarray(16), ks = await stream(nonce, ct.length);
+  return JSON.parse(dec.decode(ct.map((b, i) => b ^ ks[i])));
+}
+
+// ---- formatting
+function size(n) { if (!n) return "0 B"; const u = ["B","KB","MB","GB","TB"]; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(n < 10 ? 2 : 1) : n) + " " + u[i]; }
+function dur(s) { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return h ? `${h}:${String(m).padStart(2,"0")}:${String(x).padStart(2,"0")}` : `${m}:${String(x).padStart(2,"0")}`; }
+const ltr = s => `<bdi dir="ltr">${s}</bdi>`;
+
+// ---- state
+let st = null, lastAt = 0, filter = "all", confirmId = null, clients = [], connected = 0;
+const FILTERS = [["all","All"],["active","Downloading"],["done","Completed"],["paused","Stopped"],["error","Failed"]];
+const match = (it, f) => f === "all" || (f === "active" ? ["downloading","queued","pausing"].includes(it.s) : f === "paused" ? it.s === "paused" : it.s === f);
+
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-t]").forEach(e => e.textContent = T(e.dataset.t));
+  $("url").placeholder = T("Paste a link (file, YouTube, magnet…)");
+  $("spdLbl").textContent = T("download speed");
+  [...$("q").options].forEach(o => { if (o.value === "best") o.textContent = T("Best"); if (o.value === "audio") o.textContent = T("Sound"); });
+}
+
+function renderState() {
+  const dot = $("state").querySelector(".dot"), txt = $("stateText");
+  const age = st ? (Date.now() - st.t) / 1000 : 0;
+  if (!st) { dot.className = "dot"; txt.textContent = connected ? T("Waiting for your PC…") : T("Connecting…"); return; }
+  if (st.off) { dot.className = "dot off"; txt.textContent = T("MZ-DManager is closed on the PC"); return; }
+  const fresh = Date.now() - lastAt < 20000 || age < 90;
+  if (fresh) { dot.className = "dot on"; txt.textContent = T("Online") + " · " + st.app + " " + st.ver; }
+  else { dot.className = "dot off"; txt.innerHTML = esc(T("PC offline — last seen")) + " " + ltr(dur(age)) + " " + esc(T("ago")); }
+}
+
+function render() {
+  renderState();
+  if (!st) return;
+  $("spd").innerHTML = st.spd ? ltr(size(st.spd) + "/s") : "—";
+  $("capSw").classList.toggle("on", !!st.cap); $("capSw").setAttribute("aria-checked", !!st.cap);
+  $("limSw").classList.toggle("on", !!st.lim); $("limSw").setAttribute("aria-checked", !!st.lim);
+  $("tabs").innerHTML = FILTERS.map(([k, t]) => {
+    const n = st.items.filter(i => match(i, k)).length;
+    return `<button data-f="${k}" class="${k === filter ? "on" : ""}">${esc(T(t))}${n ? " " + n : ""}</button>`;
+  }).join("");
+  const items = st.items.filter(i => match(i, filter));
+  if (!items.length) { $("list").innerHTML = `<div class="empty">${esc(T(st.items.length ? "Nothing here" : "No downloads yet"))}</div>`; return; }
+  $("list").innerHTML = items.map(it => {
+    const pct = it.T ? Math.min(100, 100 * it.d / it.T) : (it.s === "done" ? 100 : 0);
+    let meta = [];
+    if (it.s === "downloading") {
+      if (it.T) meta.push(ltr(Math.floor(pct) + "%"), ltr(size(it.d)) + " " + esc(T("of")) + " " + ltr(size(it.T))); else meta.push(ltr(size(it.d)));
+      if (it.sp) { meta.push(ltr(size(it.sp) + "/s")); if (it.T) meta.push(esc(T("left")) + " " + ltr(dur((it.T - it.d) / it.sp))); }
+    } else if (it.s === "done") meta.push(esc(T("Completed")), ltr(size(it.T || it.d)));
+    else if (it.s === "error") meta.push(esc(T("Failed")) + (it.e ? " — " + esc(it.e) : ""));
+    else if (it.s === "queued") meta.push(esc(T("Waiting")));
+    else meta.push(esc(T("Stopped")) + (it.T ? " · " + ltr(Math.floor(pct) + "%") : ""));
+    const running = ["downloading","queued","pausing"].includes(it.s), canResume = ["paused","error"].includes(it.s);
+    const kind = it.k === "video" ? "▶ video" : it.k === "torrent" ? "⧉ torrent" : "";
+    return `<div class="it ${esc(it.s)}" data-id="${esc(it.id)}">
+      <div class="row"><div class="nm" title="${esc(it.n)}"><bdi>${esc(it.n)}</bdi></div>${kind ? `<span class="kind">${kind}</span>` : ""}</div>
+      <div class="pb"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div class="meta">${meta.join(" · ")}</div>
+      <div class="acts">
+        ${running ? `<button data-a="pause">■ ${esc(T("Stop"))}</button>` : ""}
+        ${canResume ? `<button data-a="resume">▶ ${esc(T("Resume"))}</button>` : ""}
+        <button class="del" data-a="ask">✕ ${esc(T("Delete"))}</button>
+      </div>
+      ${confirmId === it.id ? `<div class="confirm"><label><input type="checkbox" id="delFile"> ${esc(T("Also delete the file from the PC"))}</label>
+        <button class="del" data-a="remove">${esc(T("Yes, delete"))}</button><button data-a="cancel">${esc(T("Cancel"))}</button></div>` : ""}
+    </div>`;
+  }).join("");
+}
+
+// ---- talking to the PC
+async function send(cmd) {
+  cmd.n = crypto.getRandomValues(new Uint32Array(2)).join("-"); cmd.t = Date.now();
+  const data = await seal(cmd);
+  clients.forEach(c => { if (c.connected) c.publish(`mzdm/${pair.id}/c`, data, { qos: 0 }); });
+}
+function flash(t) { $("msg").textContent = t; clearTimeout(flash.t); flash.t = setTimeout(() => $("msg").textContent = "", 4000); }
+
+async function onStatus(payload) {
+  const text = payload.toString();
+  if (!text) return;
+  try {
+    const s = await unseal(text);
+    if (st && s.t <= st.t) return;          // older copy from the other relay
+    st = s; lastAt = Date.now();
+    if (s.lang && s.lang !== lang) { lang = s.lang === "ar" ? "ar" : "en"; applyLang(); }
+    render();
+  } catch (e) {}
+}
+
+function connect() {
+  BROKERS.forEach(url => {
+    const c = mqtt.connect(url, { clientId: "mzdm-web-" + Math.random().toString(16).slice(2, 10), reconnectPeriod: 4000, connectTimeout: 12000, clean: true });
+    c.on("connect", () => { connected++; c.subscribe(`mzdm/${pair.id}/s`); send({ a: "ping" }); renderState(); });
+    c.on("close", () => { if (c._was) connected = Math.max(0, connected - 1); });
+    c.on("connect", () => c._was = true);
+    c.on("message", (topic, payload) => onStatus(payload));
+    clients.push(c);
+  });
+  setTimeout(() => { if (!connected) flash(T("Couldn't reach the relays — check your internet")); }, 15000);
+}
+
+// ---- events
+document.addEventListener("click", e => {
+  const f = e.target.closest("[data-f]");
+  if (f) { filter = f.dataset.f; render(); return; }
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const id = b.closest(".it")?.dataset.id, a = b.dataset.a;
+  if (a === "ask") { confirmId = id; render(); return; }
+  if (a === "cancel") { confirmId = null; render(); return; }
+  if (a === "remove") { send({ a: "remove", id, f: $("delFile")?.checked ? 1 : 0 }); confirmId = null; flash(T("Sent to your PC")); return; }
+  send({ a, id }); flash(T("Sent to your PC"));
+});
+$("resumeAll").onclick = () => { send({ a: "resume_all" }); flash(T("Sent to your PC")); };
+$("stopAll").onclick = () => { send({ a: "pause_all" }); flash(T("Sent to your PC")); };
+const sw = (el, a, key) => { const go = () => { send({ a, on: !(st && st[key]) }); flash(T("Sent to your PC")); }; el.onclick = go; el.onkeydown = e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); go(); } }; };
+sw($("capSw"), "capture", "cap"); sw($("limSw"), "limit", "lim");
+$("addForm").addEventListener("submit", e => {
+  e.preventDefault();
+  const url = $("url").value.trim();
+  if (!/^(https?:\/\/|magnet:)/i.test(url)) { flash(T("Paste a link first")); return; }
+  send({ a: "add", url, q: $("q").value }); $("url").value = ""; flash(T("Sent to your PC"));
+});
+document.addEventListener("visibilitychange", () => { if (!document.hidden && pair) send({ a: "ping" }); });
+
+// ---- start
+pair = readPair();
+if (!pair) { $("app").hidden = true; document.querySelector("header").hidden = true; $("setup").hidden = false; }
+else {
+  initKeys(pair.key).then(() => { connect(); applyLang(); render(); });
+  setInterval(() => { if (!document.hidden && clients.some(c => c.connected)) send({ a: "ping" }); }, 25000);
+  setInterval(renderState, 5000);
+}
+}
+</script>
+</body>
+</html>
