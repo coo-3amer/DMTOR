@@ -11,7 +11,6 @@
 <title>MZ-DManager Remote</title>
 <link rel="icon" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
-<link rel="manifest" href="manifest.json">
 <style>
 :root{--bg:#0f1117;--card:#171a24;--card2:#1e2230;--line:#2a2f40;--ink:#eceef3;--muted:#949bad;--faint:#5d6478;--acc:#d4af37;--acc2:#2dd4bf;--ok:#34d399;--warn:#f5b544;--bad:#f87171}
 *{box-sizing:border-box;min-width:0}
@@ -111,6 +110,13 @@ header{background:linear-gradient(180deg,#1a1d29,#0f1117);padding:18px 0 14px;po
   <h1>MZ-DManager Remote</h1>
   <p>Open this page from the link in MZ-DManager on your PC: <b>More → Remote access (phone)</b>. Scan its QR code with your phone's camera.</p>
   <p dir="rtl">افتح الصفحة من الرابط الموجود في MZ-DManager على الكمبيوتر: <b>More ← Remote access</b>، وامسح الكود بكاميرا الموبايل.</p>
+  <form id="pairForm" class="add" style="margin-top:22px">
+    <input id="pairLink" type="url" autocomplete="off" placeholder="Paste your link here / الصق الرابط هنا">
+    <button class="pri" type="submit">OK</button>
+  </form>
+  <p class="msg" id="pairMsg"></p>
+  <p style="font-size:13px">Opened from the Home Screen? Copy the link once (from WhatsApp, Notes or Safari) and paste it here — it's remembered.<br>
+  <span dir="rtl">فاتح من أيقونة الشاشة الرئيسية؟ انسخ الرابط مرة واحدة (من واتساب أو Notes أو Safari) والصقه هنا — هيتحفظ.</span></p>
 </div>
 
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
@@ -138,7 +144,7 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">"
 // ---- pairing from the link (#id.key) — the part after # never leaves this browser
 let pair = null;
 function readPair() {
-  const h = location.hash.slice(1);
+  const h = location.hash.slice(1) || (new URLSearchParams(location.search).get("p") || "");
   const m = h.match(/^([0-9a-f]{16,64})\.([A-Za-z0-9_-]{40,})$/);
   if (m) { try { localStorage.setItem("mzdm-pair", h); } catch (e) {} return { id: m[1], key: m[2] }; }
   try {
@@ -314,7 +320,16 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && pa
 
 // ---- start
 pair = readPair();
-if (!pair) { $("app").hidden = true; document.querySelector("header").hidden = true; $("setup").hidden = false; }
+if (!pair) {
+  $("app").hidden = true; document.querySelector("header").hidden = true; $("setup").hidden = false;
+  $("pairForm").addEventListener("submit", e => {
+    e.preventDefault();
+    const v = $("pairLink").value.trim(), m = v.match(/([0-9a-f]{16,64}\.[A-Za-z0-9_-]{40,})\s*$/);
+    if (!m) { $("pairMsg").textContent = "That isn't the full link — it has a long code after #. / الرابط ناقص — لازم يكون فيه كود طويل بعد #"; return; }
+    try { localStorage.setItem("mzdm-pair", m[1]); } catch (err) {}
+    location.replace(location.pathname + "#" + m[1]); location.reload();
+  });
+}
 else {
   initKeys(pair.key).then(() => { connect(); applyLang(); render(); });
   setInterval(() => { if (!document.hidden && clients.some(c => c.connected)) send({ a: "ping" }); }, 25000);
