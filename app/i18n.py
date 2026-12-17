@@ -308,6 +308,23 @@ AR = {
     "TORRENT": "التورنت", "UPDATES": "التحديثات", "FOLDERS": "المجلدات", "SCHEDULE": "الجدولة",
     ".torrent file…": "ملف تورنت…",
     "About MZ-DManager {v}": "عن MZ-DManager {v}",
+    "Remote access (phone)…": "التحكم من الموبايل…",
+    "Remote access": "التحكم عن بُعد",
+    "Control your downloads from your phone": "تحكّم في تحميلاتك من الموبايل",
+    "Open the link on your phone (or any computer) to see every download, its progress and speed, and to pause, resume, delete or add downloads — from anywhere.":
+        "افتح الرابط على موبايلك (أو أي كمبيوتر) لترى كل التحميلات وتقدّمها وسرعتها، وتوقفها أو تكملها أو تحذفها أو تضيف تحميلات — من أي مكان.",
+    "Turn on remote access": "تشغيل التحكم عن بُعد",
+    "Scan with your phone's camera, or copy the link:": "امسح الكود بكاميرا الموبايل، أو انسخ الرابط:",
+    "Open here": "فتح هنا",
+    "New link": "رابط جديد",
+    "Makes a new link. The old one stops working (use it if you shared it by mistake).":
+        "ينشئ رابطاً جديداً ويوقف القديم (استخدمه لو أرسلت الرابط لأحد بالخطأ).",
+    "Keep the link private: anyone who has it can see and control your downloads. Everything is encrypted with a key that's only inside the link and on this PC. MZ-DManager must be running (it can be closed to the tray) and the PC awake.":
+        "حافظ على الرابط سرياً: أي شخص معه يقدر يشوف ويتحكم في تحميلاتك. كل البيانات مشفرة بمفتاح موجود فقط داخل الرابط وعلى هذا الكمبيوتر. لازم يكون MZ-DManager شغال (ممكن يكون بجانب الساعة) والكمبيوتر صاحي.",
+    "Off.": "متوقف.",
+    "Connecting…": "جاري الاتصال…",
+    "Link copied. Send it to yourself (WhatsApp, email…) and open it on your phone.":
+        "تم نسخ الرابط. ابعته لنفسك (واتساب، إيميل…) وافتحه على الموبايل.",
     "Mon": "اثنين", "Tue": "ثلاثاء", "Wed": "أربعاء", "Thu": "خميس", "Fri": "جمعة", "Sat": "سبت", "Sun": "أحد",
     "Yes": "نعم", "No": "لا", "OK": "موافق",
 }

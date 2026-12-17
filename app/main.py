@@ -10,9 +10,9 @@ import subprocess
 import urllib.request
 from urllib.parse import urlparse
 
-from PySide6.QtCore import Qt, QTimer, QSize, QRectF, QPointF, QPoint, QObject, Signal, QEvent
+from PySide6.QtCore import Qt, QTimer, QSize, QRectF, QPointF, QPoint, QObject, Signal, QEvent, QUrl
 from PySide6.QtGui import (QIcon, QFont, QPainter, QColor, QKeySequence, QShortcut, QPixmap, QPen, QBrush,
-                           QLinearGradient, QConicalGradient, QPainterPath, QActionGroup)
+                           QLinearGradient, QConicalGradient, QPainterPath, QActionGroup, QDesktopServices)
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QTableWidget, QTableWidgetItem, QToolBar, QToolButton,
     QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLineEdit, QPushButton, QComboBox,
@@ -26,6 +26,7 @@ from PySide6.QtCore import QTime
 
 import theme
 import i18n
+import remote as remote_mod
 from i18n import tr, plural
 import features
 import core
@@ -1885,6 +1886,144 @@ class DeleteAllDialog(QDialog):
         v.addLayout(row)
 
 
+class RemoteDialog(QDialog):
+    """Turn remote access on, show the link and its QR code."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win, self.mgr = win, win.mgr
+        self.setWindowTitle("Remote access")
+        self.setMinimumWidth(560)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 18)
+        v.setSpacing(10)
+        v.addWidget(label("Control your downloads from your phone", "Title"))
+        v.addWidget(label("Open the link on your phone (or any computer) to see every download, its progress "
+                          "and speed, and to pause, resume, delete or add downloads — from anywhere.", "Muted", True))
+        self.on = QCheckBox("Turn on remote access")
+        self.on.setChecked(bool(self.mgr.settings.get("remote_on")))
+        self.on.toggled.connect(self._toggle)
+        v.addWidget(self.on)
+        self.box = QFrame()
+        self.box.setObjectName("Card")
+        bl = QHBoxLayout(self.box)
+        bl.setContentsMargins(14, 14, 14, 14)
+        bl.setSpacing(16)
+        self.qr = QLabel()
+        self.qr.setFixedSize(180, 180)
+        self.qr.setAlignment(Qt.AlignCenter)
+        bl.addWidget(self.qr)
+        right = QVBoxLayout()
+        right.addWidget(label("Scan with your phone's camera, or copy the link:", "Muted", True))
+        self.link = QLineEdit()
+        self.link.setReadOnly(True)
+        right.addWidget(self.link)
+        row = QHBoxLayout()
+        cp = QPushButton("Copy link")
+        cp.setObjectName("Primary")
+        cp.clicked.connect(self._copy)
+        op = QPushButton("Open here")
+        op.clicked.connect(lambda: QDesktopServices.openUrl(QUrl(self.link.text())))
+        reset = QPushButton("New link")
+        reset.setToolTip("Makes a new link. The old one stops working (use it if you shared it by mistake).")
+        reset.clicked.connect(self._reset)
+        for b in (cp, op, reset):
+            row.addWidget(b)
+        row.addStretch()
+        right.addLayout(row)
+        self.state = label("", "Muted", True)
+        right.addWidget(self.state)
+        right.addStretch()
+        bl.addLayout(right, 1)
+        v.addWidget(self.box)
+        v.addWidget(label("Keep the link private: anyone who has it can see and control your downloads. "
+                          "Everything is encrypted with a key that's only inside the link and on this PC. "
+                          "MZ-DManager must be running (it can be closed to the tray) and the PC awake.",
+                          "Muted", True))
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        r2 = QHBoxLayout()
+        r2.addStretch()
+        r2.addWidget(close)
+        v.addLayout(r2)
+        self._fill()
+        self._t = QTimer(self)
+        self._t.timeout.connect(self._update_state)
+        self._t.start(1000)
+
+    def _fill(self):
+        on = self.on.isChecked() and bool(self.mgr.settings.get("remote_key"))
+        self.box.setEnabled(on)
+        if on:
+            url = remote_mod.link(self.mgr.settings)
+            self.link.setText(url)
+            self.qr.setPixmap(qr_pixmap(url, 176))
+        else:
+            self.link.setText("")
+            self.qr.setPixmap(pixmap("globe", T("faint"), 64))
+        self._update_state()
+
+    def _update_state(self):
+        r = self.win.remote
+        if not self.on.isChecked() or not r:
+            self.state.setText("Off.")
+            return
+        n = len(r.connected)
+        viewer = time.time() < r.viewer_until
+        self.state.setText((f"Connected ({n}/{len(remote_mod.BROKERS)} relays)." if n else "Connecting…") +
+                           ("  A phone is watching now." if viewer else "") +
+                           (f"\n{r.error}" if r.error else ""))
+
+    def _toggle(self, on):
+        s = self.mgr.settings
+        if on:
+            if not s.get("remote_key"):
+                s.update(remote_mod.new_pairing())
+            s["remote_on"] = True
+            self.mgr.save()
+            self.win.remote_start()
+        else:
+            s["remote_on"] = False
+            self.mgr.save()
+            self.win.remote_stop()
+        self._fill()
+
+    def _reset(self):
+        self.win.remote_stop()
+        self.mgr.settings.update(remote_mod.new_pairing())
+        self.mgr.save()
+        if self.on.isChecked():
+            self.win.remote_start()
+        self._fill()
+
+    def _copy(self):
+        self.win._ignore_clip = True
+        QApplication.clipboard().setText(self.link.text())
+        self.state.setText("Link copied. Send it to yourself (WhatsApp, email…) and open it on your phone.")
+
+
+def qr_pixmap(text, size):
+    """QR code drawn with Qt (the qrcode library only works out the squares)."""
+    import qrcode
+    q = qrcode.QRCode(border=2, error_correction=qrcode.constants.ERROR_CORRECT_M)
+    q.add_data(text)
+    q.make(fit=True)
+    m = q.get_matrix()
+    n = len(m)
+    pm = QPixmap(size, size)
+    pm.fill(QColor("#ffffff"))
+    p = QPainter(pm)
+    cell = size / n
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#111111"))
+    for y, row in enumerate(m):
+        for x, on in enumerate(row):
+            if on:
+                p.drawRect(QRectF(x * cell, y * cell, cell + 0.6, cell + 0.6))
+    p.end()
+    return pm
+
+
 class MainWindow(QMainWindow):
     def __init__(self, mgr, inbox):
         super().__init__()
@@ -1984,6 +2123,9 @@ class MainWindow(QMainWindow):
         self.timer = QTimer(self)
         self.timer.timeout.connect(self.tick)
         self.timer.start(500)
+        self.remote = None
+        if self.mgr.settings.get("remote_on") and self.mgr.settings.get("remote_key"):
+            self.remote_start()
         self.app_icon = app_icon
         QApplication.clipboard().dataChanged.connect(self._on_clipboard)
         QTimer.singleShot(8000, lambda: self.check_updates(manual=False))
@@ -2001,6 +2143,7 @@ class MainWindow(QMainWindow):
         menu.addAction(icon("add", T("icon"), 16), "Add URL…", self.add_dialog)
         menu.addAction(icon("magnet", T("teal"), 16), "Open torrent file…", self.open_torrent_files)
         menu.addAction(icon("link", T("icon"), 16), "Connect browser…", open_browser_guide)
+        menu.addAction(icon("globe", T("icon"), 16), "Remote access (phone)…", self.remote_dialog)
         menu.addSeparator()
         self.tray_capture = menu.addAction("Catch browser downloads")
         self.tray_capture.setCheckable(True)
@@ -2483,6 +2626,7 @@ class MainWindow(QMainWindow):
         cap.setChecked(self.mgr.settings.get("capture", True))
         m.addAction(icon("calendar", c, 16), "Scheduler…", lambda: self.settings_dialog("Schedule"))
         m.addAction(icon("broom", c, 16), "Disk Cleaner…", self.disk_cleaner)
+        m.addAction(icon("globe", c, 16), "Remote access (phone)…", self.remote_dialog)
         self.fill_theme_menu(m.addMenu(icon("palette", c, 16), "Theme"))
         m.addSeparator()
         m.addAction(icon("link", c, 16), "Connect browser…", open_browser_guide)
@@ -2864,6 +3008,8 @@ class MainWindow(QMainWindow):
         if act:
             self._apply_when_ui()
             QTimer.singleShot(0, lambda a=act: self.run_finish_action(a, "All downloads finished."))
+        if self.remote:
+            self._remote_tick()
         if self._update_result:
             self._handle_update_result()
         if self._update_progress:
@@ -3463,6 +3609,96 @@ class MainWindow(QMainWindow):
                                   "Right-click the tray icon → Quit to exit.",
                                   QSystemTrayIcon.Information, 5000)
 
+    # ---- remote access (phone / any browser) ----
+    def remote_start(self):
+        if self.remote:
+            self.remote.stop()
+        self.remote = remote_mod.Remote(self.mgr.settings)
+        self.remote.start()
+
+    def remote_stop(self):
+        if self.remote:
+            self.remote.forget()
+            time.sleep(0.2)
+            self.remote.stop()
+        self.remote = None
+
+    def _remote_status(self, offline=False):
+        items = sorted(self.mgr.items, key=lambda i: (i.status not in ("downloading", "queued", "pausing"),
+                                                      -(i.added or 0)))[:60]
+        rows = []
+        for it in items:
+            rows.append({"id": it.id, "n": it.name or it.url, "s": it.status, "d": int(it.done), "T": int(it.total or 0),
+                         "sp": int(it.speed or 0), "k": it.kind, "e": (it.error or "")[:120],
+                         "a": int(it.added or 0), "up": int(getattr(it, "upload", 0) or 0)})
+        s = self.mgr.settings
+        return {"v": 1, "t": int(time.time() * 1000), "off": offline, "app": APP_NAME, "ver": features.VERSION,
+                "lang": s.get("language", "en"), "cap": bool(s.get("capture", True)), "lim": bool(s.get("limit_on")),
+                "spd": int(sum(i.speed for i in self.mgr.items if i.status == "downloading")),
+                "n": len(self.mgr.items), "items": rows}
+
+    def _remote_tick(self):
+        r = self.remote
+        changed = False
+        while True:
+            try:
+                cmd = r.commands.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                changed |= self._remote_command(cmd)
+            except Exception:
+                pass
+        if changed:
+            r.last_sent = 0
+            self.refresh()
+        if r.due():
+            r.publish(self._remote_status())
+
+    def _remote_command(self, cmd):
+        a = cmd.get("a")
+        it = self.mgr.get(str(cmd.get("id", ""))) if cmd.get("id") else None
+        if a == "pause" and it:
+            it.pause()
+        elif a == "resume" and it:
+            it.resume()
+        elif a == "remove" and it:
+            self.mgr.remove(it, delete_file=bool(cmd.get("f")))
+            self._checked.discard(it.id)
+        elif a == "pause_all":
+            self.mgr.pause_all()
+        elif a == "resume_all":
+            self.mgr.resume_all()
+        elif a == "capture":
+            if bool(cmd.get("on")) != bool(self.mgr.settings.get("capture", True)):
+                self.toggle_capture()
+        elif a == "limit":
+            if bool(cmd.get("on")) != bool(self.mgr.settings.get("limit_on")):
+                self.toggle_limit()
+        elif a == "add":
+            url = str(cmd.get("url", "")).strip()
+            if not url.startswith(("http://", "https://", "magnet:")):
+                return False
+            if is_torrent_source(url):
+                new = self.mgr.new_torrent(url)
+            elif VIDEO_SITES.search(url):
+                new = self.mgr.new_video(url, str(cmd.get("q") or "best"))
+            else:
+                new = self.mgr.new_file(url)
+            self.mgr.add(new, start=True)
+            self.tray.showMessage(APP_NAME, "Added from your phone:\n" + url[:120], QSystemTrayIcon.Information, 4000)
+        else:
+            return False
+        self.mgr.save()
+        return True
+
+    def remote_dialog(self):
+        self._dialog_open = True
+        try:
+            RemoteDialog(self).exec()
+        finally:
+            self._dialog_open = False
+
     def restart_app(self):
         try:
             args = [sys.executable] + ([] if getattr(sys, "frozen", False) else [os.path.abspath(__file__)])
@@ -3474,6 +3710,13 @@ class MainWindow(QMainWindow):
     def quit_app(self):
         self._quitting = True
         self.timer.stop()
+        if self.remote:
+            try:
+                self.remote.publish(self._remote_status(offline=True))
+                time.sleep(0.3)
+            except Exception:
+                pass
+            self.remote.stop()
         self.tray.hide()
         self.mgr.shutdown()
         QApplication.quit()
@@ -3482,7 +3725,8 @@ class MainWindow(QMainWindow):
 def selftest(out_path):
     """Used by the automatic build to prove every part made it into the exe."""
     lines = []
-    for mod in ("PySide6.QtWidgets", "PySide6.QtSvg", "requests", "yt_dlp", "libtorrent"):
+    for mod in ("PySide6.QtWidgets", "PySide6.QtSvg", "requests", "yt_dlp", "libtorrent", "paho.mqtt.client",
+                "qrcode"):
         try:
             m = __import__(mod, fromlist=["x"])
             lines.append(f"OK   {mod} {getattr(m, '__version__', '')}")
@@ -3492,6 +3736,7 @@ def selftest(out_path):
     for name in ("app.png", "app.ico", "check.png"):
         lines.append(f"{'OK  ' if os.path.isfile(resource(name)) else 'FAIL'} asset {name}")
     lines.append(f"{'OK  ' if ffmpeg_path() else 'WARN'} ffmpeg {ffmpeg_path() or ''}")
+    lines.append(remote_selftest())
     with open(out_path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
     return 1 if any(l.startswith("FAIL") for l in lines) else 0
@@ -3501,6 +3746,54 @@ def install_dir():
     if getattr(sys, "frozen", False):
         return os.path.dirname(sys.executable)
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # project folder when run from source
+
+
+def remote_selftest():
+    """Phone link end to end through the public relays: the PC side publishes, a fake 'phone' reads it
+    and sends a command back."""
+    try:
+        import paho.mqtt.client as mqtt
+        settings = remote_mod.new_pairing()
+        key = remote_mod.unb64u(settings["remote_key"])
+        pc = remote_mod.Remote(settings)
+        pc.start()
+        t0 = time.time()
+        while time.time() - t0 < 25 and len(pc.connected) < len(remote_mod.BROKERS):
+            time.sleep(0.3)
+        relays = sorted(pc.connected)
+        pc.publish({"v": 1, "t": int(time.time() * 1000), "items": [], "hello": "selftest"})
+        results = []
+        for host, port in remote_mod.BROKERS:
+            got = {}
+            ph = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, transport="websockets")
+            ph.ws_set_options(path="/mqtt")
+            ph.tls_set()
+            ph.on_connect = lambda c, u, f, rc, p=None: c.subscribe(pc.base + "/s")
+            ph.on_message = lambda c, u, m, g=got: g.update(remote_mod.open_sealed(key, m.payload)) if m.payload else None
+            ph.connect(host, port, 30)
+            ph.loop_start()
+            t1 = time.time()
+            while time.time() - t1 < 15 and "hello" not in got:
+                time.sleep(0.2)
+            ph.publish(pc.base + "/c", remote_mod.seal(key, {"a": "pause_all", "n": host, "t": int(time.time() * 1000)}))
+            t2 = time.time()
+            cmd = None
+            while time.time() - t2 < 10 and cmd is None:
+                try:
+                    cmd = pc.commands.get(timeout=0.3)
+                except queue.Empty:
+                    pass
+            ph.loop_stop()
+            ph.disconnect()
+            results.append(f"{host}: status {'read' if got.get('hello') else 'NOT read'}, command "
+                           f"{'received' if cmd else 'NOT received'}")
+        pc.forget()
+        time.sleep(0.5)
+        pc.stop()
+        good = sum(1 for r in results if "NOT" not in r)
+        return f"{'OK  ' if good else 'FAIL'} remote relays connected {relays}; " + "; ".join(results)
+    except Exception as e:
+        return f"FAIL remote: {e}"
 
 
 def open_browser_guide():
@@ -3659,6 +3952,17 @@ def shots(out):
     save(cd, "dialog_countdown")
     cd.hide()
     w.tray.hide()
+    mgr.settings.update(remote_mod.new_pairing())
+    mgr.settings["remote_on"] = True
+    w.remote_start()
+    rd = RemoteDialog(w)
+    rd.show()
+    for _ in range(30):
+        app.processEvents()
+        time.sleep(0.1)
+    save(rd, "dialog_remote")
+    rd.hide()
+    w.remote_stop()
     # Arabic (right-to-left)
     i18n.set_lang("ar")
     app.setLayoutDirection(Qt.RightToLeft)
