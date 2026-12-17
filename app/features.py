@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 
 import requests
 
-VERSION = "2.8"
+VERSION = "2.9"
 REPO = "coo-3amer/DMTOR"   # GitHub repository (its name stays)
 
 ACTIONS = [("none", "Do nothing"), ("sleep", "Put the computer to sleep"),
@@ -139,6 +139,8 @@ def power_action(action):
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     if action == "shutdown":
         subprocess.Popen(["shutdown", "/s", "/t", "0"], creationflags=flags)
+    elif action == "restart":
+        subprocess.Popen(["shutdown", "/r", "/t", "0"], creationflags=flags)
     elif action == "sleep":
         subprocess.Popen(["rundll32.exe", "powrprof.dll,SetSuspendState", "0,1,0"], creationflags=flags)
 

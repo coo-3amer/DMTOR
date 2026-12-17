@@ -325,6 +325,16 @@ AR = {
     "Connecting…": "جاري الاتصال…",
     "Link copied. Send it to yourself (WhatsApp, email…) and open it on your phone.":
         "تم نسخ الرابط. ابعته لنفسك (واتساب، إيميل…) وافتحه على الموبايل.",
+    "Shut down at a time…": "إطفاء الجهاز في وقت معيّن…",
+    "Shut down at a time": "إطفاء الجهاز في وقت معيّن",
+    "Turn off the PC at a time you choose": "اطفي الكمبيوتر في الوقت اللي تختاره",
+    "Downloads that are still running are paused safely first. You get 60 seconds to cancel before it happens.":
+        "التحميلات الشغالة بتتوقف بأمان الأول، وبيظهرلك عداد 60 ثانية تقدر تلغي فيه.",
+    "Restart the computer": "إعادة تشغيل الكمبيوتر",
+    "At": "الساعة", "After": "بعد", "Set timer": "اضبط المؤقت", "Cancel the timer": "إلغاء المؤقت",
+    "No timer set.": "لا يوجد مؤقت.", "Set: {a} at {t} (in {d}).": "مضبوط: {a} الساعة {t} (بعد {d}).",
+    "{a} at {t}": "{a} الساعة {t}", "Shut down": "إطفاء", "Sleep": "سكون", "Restart": "إعادة تشغيل",
+    "The time you set has come.": "جه الوقت اللي حددته.", "Restarting": "جاري إعادة التشغيل",
     "Mon": "اثنين", "Tue": "ثلاثاء", "Wed": "أربعاء", "Thu": "خميس", "Fri": "جمعة", "Sat": "سبت", "Sun": "أحد",
     "Yes": "نعم", "No": "لا", "OK": "موافق",
 }

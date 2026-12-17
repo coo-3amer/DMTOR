@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
     QLabel, QFileDialog, QSpinBox, QCheckBox, QMessageBox, QSystemTrayIcon, QMenu,
     QHeaderView, QAbstractItemView, QWidget, QFrame, QListWidget, QListWidgetItem,
     QStackedWidget, QSizePolicy, QStyledItemDelegate, QTreeWidget, QTreeWidgetItem,
-    QTreeWidgetItemIterator, QTabWidget, QTimeEdit, QProgressBar, QScrollArea, QGridLayout,
+    QTreeWidgetItemIterator, QTabWidget, QTimeEdit, QRadioButton, QProgressBar, QScrollArea, QGridLayout,
     QStyle, QMenuBar,
 )
 from PySide6.QtCore import QTime
@@ -1120,7 +1120,7 @@ class SpeedDialog(QDialog):
 class CountdownDialog(QDialog):
     """'Shutting down in 60 s' with Cancel / Do it now."""
     WORDS = {"sleep": ("Going to sleep", "sleep"), "shutdown": ("Shutting down", "shut down"),
-             "quit": ("Closing MZ-DManager", "close")}
+             "restart": ("Restarting", "restart"), "quit": ("Closing MZ-DManager", "close")}
 
     def __init__(self, parent, action, why, seconds=60):
         super().__init__(parent)
@@ -1886,6 +1886,102 @@ class DeleteAllDialog(QDialog):
         v.addLayout(row)
 
 
+POWER_ACTIONS = {"shutdown": "Shut down the computer", "sleep": "Put the computer to sleep",
+                 "restart": "Restart the computer"}
+
+
+class PowerTimerDialog(QDialog):
+    """Shut down / sleep / restart the PC at a time you choose (or after so many minutes)."""
+
+    def __init__(self, win):
+        super().__init__(win)
+        self.win, self.mgr = win, win.mgr
+        s = self.mgr.settings
+        self.setWindowTitle("Shut down at a time")
+        self.setMinimumWidth(440)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(24, 20, 24, 18)
+        v.setSpacing(12)
+        v.addWidget(label("Turn off the PC at a time you choose", "Title"))
+        v.addWidget(label("Downloads that are still running are paused safely first. You get 60 seconds to "
+                          "cancel before it happens.", "Muted", True))
+        self.action = QComboBox()
+        for k, t in POWER_ACTIONS.items():
+            self.action.addItem(t, k)
+        self.action.setCurrentIndex(max(0, self.action.findData(s.get("power_action", "shutdown"))))
+        v.addWidget(self.action)
+        self.at_rb = QRadioButton("At")
+        self.in_rb = QRadioButton("After")
+        self.at = QTimeEdit()
+        self.at.setDisplayFormat("HH:mm")
+        cur = s.get("power_at") or 0
+        start = time.localtime(cur if cur else time.time() + 3600)
+        self.at.setTime(QTime(start.tm_hour, start.tm_min))
+        self.mins = QSpinBox()
+        self.mins.setRange(1, 24 * 60)
+        self.mins.setValue(60)
+        self.mins.setSuffix(" min")
+        g = QGridLayout()
+        g.addWidget(self.at_rb, 0, 0)
+        g.addWidget(self.at, 0, 1)
+        g.addWidget(self.in_rb, 1, 0)
+        g.addWidget(self.mins, 1, 1)
+        quick = QHBoxLayout()
+        for m in (30, 60, 120, 240):
+            b = QPushButton(f"{m // 60} h" if m >= 60 else f"{m} min")
+            b.clicked.connect(lambda _=False, m=m: (self.in_rb.setChecked(True), self.mins.setValue(m)))
+            quick.addWidget(b)
+        g.addLayout(quick, 2, 1)
+        g.setColumnStretch(1, 1)
+        v.addLayout(g)
+        self.at_rb.setChecked(True)
+        self.at.timeChanged.connect(lambda *_: self.at_rb.setChecked(True))
+        self.mins.valueChanged.connect(lambda *_: self.in_rb.setChecked(True))
+        self.state = label("", "Muted", True)
+        v.addWidget(self.state)
+        row = QHBoxLayout()
+        self.cancel_btn = QPushButton("Cancel the timer")
+        self.cancel_btn.clicked.connect(self._cancel)
+        row.addWidget(self.cancel_btn)
+        row.addStretch()
+        close = QPushButton("Close")
+        close.clicked.connect(self.reject)
+        ok = primary(QPushButton("Set timer"))
+        ok.setDefault(True)
+        ok.clicked.connect(self._ok)
+        row.addWidget(close)
+        row.addWidget(ok)
+        v.addLayout(row)
+        self._show_state()
+
+    def _when(self):
+        if self.in_rb.isChecked():
+            return time.time() + self.mins.value() * 60
+        t = self.at.time()
+        now = time.localtime()
+        at = time.mktime((now.tm_year, now.tm_mon, now.tm_mday, t.hour(), t.minute(), 0, 0, 0, -1))
+        return at if at > time.time() + 30 else at + 86400        # that time tomorrow if it has passed today
+
+    def _show_state(self):
+        at = self.mgr.settings.get("power_at") or 0
+        if at:
+            act = self.mgr.settings.get("power_action", "shutdown")
+            left = max(0, at - time.time())
+            self.state.setText(tr("Set: {a} at {t} (in {d}).").format(
+                a=tr(POWER_ACTIONS[act]), t=time.strftime("%H:%M", time.localtime(at)), d=human_time(left)))
+        else:
+            self.state.setText(tr("No timer set."))
+        self.cancel_btn.setEnabled(bool(at))
+
+    def _ok(self):
+        self.win.set_power_timer(self.action.currentData(), self._when())
+        self.accept()
+
+    def _cancel(self):
+        self.win.set_power_timer(None, 0)
+        self._show_state()
+
+
 class RemoteDialog(QDialog):
     """Turn remote access on, show the link and its QR code."""
 
@@ -2144,6 +2240,7 @@ class MainWindow(QMainWindow):
         menu.addAction(icon("magnet", T("teal"), 16), "Open torrent file…", self.open_torrent_files)
         menu.addAction(icon("link", T("icon"), 16), "Connect browser…", open_browser_guide)
         menu.addAction(icon("globe", T("icon"), 16), "Remote access (phone)…", self.remote_dialog)
+        menu.addAction(icon("power", T("icon"), 16), "Shut down at a time…", self.power_dialog)
         menu.addSeparator()
         self.tray_capture = menu.addAction("Catch browser downloads")
         self.tray_capture.setCheckable(True)
@@ -2203,6 +2300,7 @@ class MainWindow(QMainWindow):
             a.setChecked(key == cur)
             a.triggered.connect(lambda _=False, k=key: self.set_after_done(k))
         m.addSeparator()
+        m.addAction(icon("power", T("icon"), 16), "Shut down at a time…", self.power_dialog)
         m.addAction(icon("clock", T("icon"), 16), "Schedule…", lambda: self.settings_dialog("Schedule"))
 
     def set_after_done(self, key):
@@ -2222,7 +2320,13 @@ class MainWindow(QMainWindow):
         short = {"none": "When done", "sleep": "When done: Sleep", "shutdown": "When done: Shut down",
                  "quit": "When done: Close"}
         b.setText(tr(short.get(key, "When done")))
-        b.setProperty("on", key != "none")
+        at = self.mgr.settings.get("power_at") or 0
+        if at:
+            act = self.mgr.settings.get("power_action", "shutdown")
+            b.setText(tr({"shutdown": "Shut down", "sleep": "Sleep", "restart": "Restart"}[act]) + " " +
+                      time.strftime("%H:%M", time.localtime(at)))
+            b.setToolTip(tr("{a} at {t}").format(a=tr(POWER_ACTIONS[act]), t=time.strftime("%H:%M", time.localtime(at))))
+        b.setProperty("on", key != "none" or bool(at))
         b.style().unpolish(b)
         b.style().polish(b)
         self._rail_icons()
@@ -2247,8 +2351,41 @@ class MainWindow(QMainWindow):
             self.mgr.shutdown()
             features.power_action("shutdown")
             self.quit_app()
+        elif action == "restart":
+            self.mgr.shutdown()
+            features.power_action("restart")
+            self.quit_app()
         elif action == "sleep":
             features.power_action("sleep")
+
+    # ---- power timer: shut down / sleep / restart at a time you choose ----
+    def set_power_timer(self, action, at):
+        s = self.mgr.settings
+        if action in POWER_ACTIONS and at and at > time.time():
+            s["power_action"], s["power_at"] = action, float(at)
+            when = time.strftime("%H:%M", time.localtime(at))
+            self.tray.showMessage(APP_NAME, tr("{a} at {t}").format(a=tr(POWER_ACTIONS[action]), t=when),
+                                  QSystemTrayIcon.Information, 3000)
+        else:
+            s["power_at"] = 0
+        self.mgr.save()
+        self._apply_when_ui()
+
+    def _power_tick(self):
+        at = self.mgr.settings.get("power_at") or 0
+        if at and time.time() >= at:
+            act = self.mgr.settings.get("power_action", "shutdown")
+            self.mgr.settings["power_at"] = 0
+            self.mgr.save()
+            self._apply_when_ui()
+            QTimer.singleShot(0, lambda a=act: self.run_finish_action(a, tr("The time you set has come.")))
+
+    def power_dialog(self):
+        self._dialog_open = True
+        try:
+            PowerTimerDialog(self).exec()
+        finally:
+            self._dialog_open = False
 
     # ---- clipboard ----
     def _on_clipboard(self):
@@ -3008,6 +3145,7 @@ class MainWindow(QMainWindow):
         if act:
             self._apply_when_ui()
             QTimer.singleShot(0, lambda a=act: self.run_finish_action(a, "All downloads finished."))
+        self._power_tick()
         if self.remote:
             self._remote_tick()
         if self._update_result:
@@ -3635,7 +3773,8 @@ class MainWindow(QMainWindow):
         return {"v": 1, "t": int(time.time() * 1000), "off": offline, "app": APP_NAME, "ver": features.VERSION,
                 "lang": s.get("language", "en"), "cap": bool(s.get("capture", True)), "lim": bool(s.get("limit_on")),
                 "spd": int(sum(i.speed for i in self.mgr.items if i.status == "downloading")),
-                "n": len(self.mgr.items), "items": rows}
+                "n": len(self.mgr.items), "items": rows,
+                "pw": {"a": s.get("power_action", "shutdown"), "at": int((s.get("power_at") or 0) * 1000)}}
 
     def _remote_tick(self):
         r = self.remote
@@ -3675,6 +3814,18 @@ class MainWindow(QMainWindow):
         elif a == "limit":
             if bool(cmd.get("on")) != bool(self.mgr.settings.get("limit_on")):
                 self.toggle_limit()
+        elif a == "power_at":
+            act, at = str(cmd.get("pa", "")), float(cmd.get("at") or 0) / 1000.0
+            if act not in POWER_ACTIONS or at <= time.time():
+                return False
+            self.set_power_timer(act, at)
+        elif a == "power_cancel":
+            self.set_power_timer(None, 0)
+        elif a == "power_now":
+            act = str(cmd.get("pa", ""))
+            if act not in POWER_ACTIONS:
+                return False
+            self.set_power_timer(act, time.time() + 1)
         elif a == "add":
             url = str(cmd.get("url", "")).strip()
             if not url.startswith(("http://", "https://", "magnet:")):
@@ -3952,6 +4103,15 @@ def shots(out):
     save(cd, "dialog_countdown")
     cd.hide()
     w.tray.hide()
+    mgr.settings["power_action"], mgr.settings["power_at"] = "shutdown", time.time() + 5400
+    w._apply_when_ui()
+    pd = PowerTimerDialog(w)
+    pd.show()
+    save(pd, "dialog_power")
+    save(w, "main_power_timer")
+    pd.hide()
+    mgr.settings["power_at"] = 0
+    w._apply_when_ui()
     mgr.settings.update(remote_mod.new_pairing())
     mgr.settings["remote_on"] = True
     w.remote_start()
