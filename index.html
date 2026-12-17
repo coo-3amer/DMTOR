@@ -78,6 +78,30 @@ header{background:linear-gradient(180deg,#1a1d29,#0f1117);padding:18px 0 14px;po
   <p class="msg" id="msg"></p>
 
 <style>
+.pw{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:6px}
+.pw h2{font-size:15px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.pw .on{color:var(--warn);font-weight:600}
+.pwrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pwrow select,.pwrow input{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px;font-size:16px}
+.pwrow button{min-height:40px;padding:0 12px}
+</style>
+  <section class="pw" id="pw">
+    <h2>⏻ <span data-t="Turn off the PC at a time">Turn off the PC at a time</span></h2>
+    <p class="msg" id="pwState" style="margin:0 0 8px"></p>
+    <div class="pwrow">
+      <select id="pwAct" aria-label="Action">
+        <option value="shutdown">Shut down</option><option value="sleep">Sleep</option><option value="restart">Restart</option>
+      </select>
+      <input id="pwTime" type="time" aria-label="Time">
+      <button class="pri" id="pwSet" data-t="Set">Set</button>
+    </div>
+    <div class="pwrow" style="margin-top:8px">
+      <button data-in="30">+30 min</button><button data-in="60">+1 h</button><button data-in="120">+2 h</button>
+      <button id="pwCancel" style="margin-inline-start:auto" data-t="Cancel timer">Cancel timer</button>
+    </div>
+  </section>
+
+<style>
 .tabs{display:flex;gap:6px;overflow-x:auto;margin:10px 0 6px;padding-bottom:2px}
 .tabs button{flex:none;min-height:36px;border-radius:18px;padding:0 14px;background:transparent;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
 .tabs button.on{background:var(--card2);color:var(--ink);border-color:#4a4f66}
@@ -134,7 +158,10 @@ const AR = {
   "Sent to your PC":"اتبعت للكمبيوتر","Paste a link first":"الصق رابط الأول","Nothing here":"لا يوجد شيء هنا",
   "Waiting":"في الانتظار","left":"متبقي","of":"من","peers":"","Best":"أفضل جودة","Sound":"صوت فقط",
   "No downloads yet":"لا توجد تحميلات بعد","Couldn't reach the relays — check your internet":"تعذر الاتصال — تأكد من الإنترنت",
-  "ago":"مضت"
+  "ago":"مضت",
+  "Turn off the PC at a time":"إطفاء الكمبيوتر في وقت معيّن","Set":"اضبط","Cancel timer":"إلغاء المؤقت",
+  "Shut down":"إطفاء","Sleep":"سكون","Restart":"إعادة تشغيل","No timer set":"لا يوجد مؤقت",
+  "at":"الساعة","in":"بعد","Pick a time first":"اختار الوقت الأول"
 };
 let lang = "en";
 const T = s => (lang === "ar" && AR[s]) || s;
@@ -211,6 +238,7 @@ function applyLang() {
   document.querySelectorAll("[data-t]").forEach(e => e.textContent = T(e.dataset.t));
   $("url").placeholder = T("Paste a link (file, YouTube, magnet…)");
   $("spdLbl").textContent = T("download speed");
+  [...$("pwAct").options].forEach(o => o.textContent = T({shutdown:"Shut down",sleep:"Sleep",restart:"Restart"}[o.value]));
   [...$("q").options].forEach(o => { if (o.value === "best") o.textContent = T("Best"); if (o.value === "audio") o.textContent = T("Sound"); });
 }
 
@@ -230,6 +258,12 @@ function render() {
   $("spd").innerHTML = st.spd ? ltr(size(st.spd) + "/s") : "—";
   $("capSw").classList.toggle("on", !!st.cap); $("capSw").setAttribute("aria-checked", !!st.cap);
   $("limSw").classList.toggle("on", !!st.lim); $("limSw").setAttribute("aria-checked", !!st.lim);
+  const pw = st.pw || {};
+  if (pw.at && pw.at > Date.now()) {
+    const tm = new Date(pw.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+    $("pwState").innerHTML = `<span class="on">${esc(T({shutdown:"Shut down",sleep:"Sleep",restart:"Restart"}[pw.a] || pw.a))} ${esc(T("at"))} ${ltr(tm)}</span> · ${esc(T("in"))} ${ltr(dur((pw.at - Date.now()) / 1000))}`;
+    $("pwCancel").disabled = false;
+  } else { $("pwState").textContent = T("No timer set"); $("pwCancel").disabled = true; }
   $("tabs").innerHTML = FILTERS.map(([k, t]) => {
     const n = st.items.filter(i => match(i, k)).length;
     return `<button data-f="${k}" class="${k === filter ? "on" : ""}">${esc(T(t))}${n ? " " + n : ""}</button>`;
@@ -316,6 +350,16 @@ $("addForm").addEventListener("submit", e => {
   if (!/^(https?:\/\/|magnet:)/i.test(url)) { flash(T("Paste a link first")); return; }
   send({ a: "add", url, q: $("q").value }); $("url").value = ""; flash(T("Sent to your PC"));
 });
+$("pwSet").onclick = () => {
+  const v = $("pwTime").value; if (!v) { flash(T("Pick a time first")); return; }
+  const [h, m] = v.split(":").map(Number), d = new Date(); d.setHours(h, m, 0, 0);
+  if (d.getTime() < Date.now() + 30000) d.setDate(d.getDate() + 1);
+  send({ a: "power_at", pa: $("pwAct").value, at: d.getTime() }); flash(T("Sent to your PC"));
+};
+document.querySelectorAll("[data-in]").forEach(b => b.onclick = () => {
+  send({ a: "power_at", pa: $("pwAct").value, at: Date.now() + b.dataset.in * 60000 }); flash(T("Sent to your PC"));
+});
+$("pwCancel").onclick = () => { send({ a: "power_cancel" }); flash(T("Sent to your PC")); };
 document.addEventListener("visibilitychange", () => { if (!document.hidden && pair) send({ a: "ping" }); });
 
 // ---- start
